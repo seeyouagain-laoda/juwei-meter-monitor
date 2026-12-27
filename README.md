@@ -1,6 +1,21 @@
+<p align="center">
+  <img src="docs/images/banner.png" alt="炬为监控 Juwei Meter Monitor Banner" width="100%">
+</p>
+
 # 炬为监控（Juwei Meter Monitor）
 
 面向 **炬为 / ATorch** 系列 USB 充电流表的开源上位机套件，包含 **PC 网页监控版（零依赖 Python）** 与 **Android 竖屏监控 App（Kotlin + Jetpack Compose）**，同时公开实测逆向整理的完整通信协议文档、专业仪表的日志录制机制对照以及官方原版软件参考包。
+
+## 界面预览
+
+### PC 端桌面 EXE / 网页工作台
+![PC 端桌面 EXE / 网页监控工作台](docs/images/pc-monitor.png)
+
+### Android 竖屏监控 App（记录仪主屏 & 公共下载目录日志页）
+![Android 竖屏监控 App 预览](docs/images/android-preview.png)
+
+### 协议帧结构速览
+![蓝牙 SPP / BLE 通信协议帧结构](docs/images/protocol-frame.png)
 
 > **实测设备声明**
 > - 本项目实机联调与协议校验基于：**炬为 Type-C / USB 安全充电多功能测检侧移十字表板**（经典蓝牙 SPP 36 字节 `FF 55 01 03` 帧）。
