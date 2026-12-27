@@ -34,8 +34,20 @@ data class TelemetrySample(
     val ocpA: Double = 0.0,
     val checksumOk: Boolean = true,
     val segId: Int = 1,
-    val rawHex: String = ""
+    val rawHex: String = "",
+    // 运行本 App 的手机/平板实时电池状态（采样那一秒）
+    val isMeterConnected: Boolean = true,
+    val deviceBatteryPct: Int? = null,
+    val deviceBatteryV: Double? = null,
+    val deviceBatteryMa: Double? = null,
+    val deviceBatteryCharging: Boolean? = null
 ) {
+    val deviceBatteryW: Double?
+        get() = if (deviceBatteryV != null && deviceBatteryMa != null) {
+            deviceBatteryV * deviceBatteryMa / 1000.0
+        } else {
+            null
+        }
     val capMah: Double get() = capAh * 1000.0
     val resistanceOhm: Double?
         get() = if (ibus >= 0.02) vbus / ibus else null
@@ -139,7 +151,7 @@ enum class AppTab(val label: String) {
 }
 
 /**
- * 波形曲线通道定义（仅保留用户最关心的 4 个核心物理量：V / A / W / 表体温度）。
+ * 波形曲线通道定义（默认显示 V / A / W，其余可按需开关）。
  */
 enum class ChartChannel(
     val label: String,
@@ -147,12 +159,16 @@ enum class ChartChannel(
     val colorHex: Long,
     val isLeftAxis: Boolean,
     val defaultEnabled: Boolean,
-    val minSpan: Double
+    val minSpan: Double,
+    val selfScale: Boolean = false
 ) {
     VBUS("电压", "V", 0xFFF6C945, true, true, 0.4),
     IBUS("电流", "A", 0xFF3AB8FF, false, true, 0.25),
     POWER("功率", "W", 0xFFFF5C8A, false, true, 1.2),
-    TEMP("表体温度", "°C", 0xFFFF8E3C, false, false, 4.0)
+    TEMP("表体温度", "°C", 0xFFFF8E3C, false, false, 4.0),
+    DEV_SOC("设备电量", "%", 0xFF3DE09A, false, false, 5.0, selfScale = true),
+    DEV_V("设备电压", "V", 0xFF2AF5FF, true, false, 0.2, selfScale = true),
+    DEV_MA("设备电流", "mA", 0xFFB28CFF, false, false, 200.0, selfScale = true)
 }
 
 /**

@@ -87,15 +87,17 @@ class AtorchBleParser(private val mode: TransportMode) {
     private val streamBuf = ByteArrayOutputStream(128)
     var lastDeviceType: Int = 0x03
         private set
+    private var lastAssignedMs: Long = 0L
 
     fun reset() {
         streamBuf.reset()
+        lastAssignedMs = 0L
     }
 
     fun feed(chunk: ByteArray, nowMs: Long): List<TelemetrySample> {
         streamBuf.write(chunk)
         var data = streamBuf.toByteArray()
-        val samples = mutableListOf<TelemetrySample>()
+        val rawFrames = mutableListOf<TelemetrySample>()
 
         while (data.size >= FRAME_LEN) {
             val idx = findHeader(data)
@@ -120,7 +122,7 @@ class AtorchBleParser(private val mode: TransportMode) {
 
             if (msgType == 0x01 && (devType == 0x03 || devType == 0x02)) {
                 lastDeviceType = devType
-                samples += decodeMeterFrame(frame, devType, nowMs, ok)
+                rawFrames += decodeMeterFrame(frame, devType, nowMs, ok)
             }
         }
 
@@ -129,7 +131,46 @@ class AtorchBleParser(private val mode: TransportMode) {
         }
         streamBuf.reset()
         streamBuf.write(data)
-        return samples
+        return assignTimestamps(rawFrames, nowMs)
+    }
+
+    /**
+     * 处理后台/息屏唤醒后的积压突发帧：
+     * - 单帧正常到达时直接使用真实到达时间 nowMs；
+     * - 单次读出多帧时以最后一帧锚定 nowMs，优先按表体硬件计时器 elapsedSec 的增量回推，
+     *   若硬件计时器未推进则按 1000ms 回推，避免所有积压帧全部写成同一个时间戳。
+     */
+    private fun assignTimestamps(frames: List<TelemetrySample>, nowMs: Long): List<TelemetrySample> {
+        if (frames.isEmpty()) return emptyList()
+        if (frames.size == 1) {
+            val ts = if (lastAssignedMs > 0L && nowMs <= lastAssignedMs) lastAssignedMs + 1L else nowMs
+            lastAssignedMs = ts
+            return listOf(frames[0].copy(timestampMs = ts))
+        }
+
+        val n = frames.size
+        val tsArr = LongArray(n)
+        tsArr[n - 1] = if (lastAssignedMs > 0L && nowMs <= lastAssignedMs) {
+            lastAssignedMs + n
+        } else {
+            nowMs
+        }
+        for (i in n - 2 downTo 0) {
+            val de = frames[i + 1].elapsedSec - frames[i].elapsedSec
+            val stepMs = if (de in 1..600) de * 1000L else 1000L
+            tsArr[i] = tsArr[i + 1] - stepMs
+        }
+
+        // 若回推首帧早于或等于上一批最后一帧，则均匀压缩到 (lastAssignedMs, lastTs] 内保持严格递增
+        if (lastAssignedMs > 0L && tsArr[0] <= lastAssignedMs) {
+            val span = (tsArr[n - 1] - lastAssignedMs).coerceAtLeast(n.toLong())
+            for (i in 0 until n) {
+                tsArr[i] = lastAssignedMs + ((i + 1) * span) / n
+            }
+        }
+
+        lastAssignedMs = tsArr[n - 1]
+        return frames.mapIndexed { idx, sample -> sample.copy(timestampMs = tsArr[idx]) }
     }
 
     private fun findHeader(buf: ByteArray): Int {

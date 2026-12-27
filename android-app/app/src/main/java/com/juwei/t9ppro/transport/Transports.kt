@@ -308,12 +308,34 @@ class SppTransport(
                 sock.connect()
                 listener.onStateChanged(ConnectionState.Connected(dev.name ?: address, TransportMode.SPP))
                 val input = sock.inputStream
-                val buf = ByteArray(128)
+                val buf = ByteArray(4096)
+                val burstBuf = java.io.ByteArrayOutputStream(4096)
                 while (isActive) {
                     val n = input.read(buf)
                     if (n <= 0) break
+                    burstBuf.reset()
+                    burstBuf.write(buf, 0, n)
+                    // 后台/息屏唤醒后可能连续吐出多帧积压数据，短暂合并读空缓冲再统一按时间回推
+                    if (n >= AtorchBleParser.FRAME_LEN) {
+                        var idleLoops = 0
+                        while (idleLoops < 2 && burstBuf.size() < 65536 && isActive) {
+                            val avail = try { input.available() } catch (_: Exception) { 0 }
+                            if (avail > 0) {
+                                val r = input.read(buf, 0, minOf(avail, buf.size))
+                                if (r > 0) {
+                                    burstBuf.write(buf, 0, r)
+                                    idleLoops = 0
+                                } else {
+                                    break
+                                }
+                            } else {
+                                idleLoops++
+                                try { Thread.sleep(25L) } catch (_: InterruptedException) { break }
+                            }
+                        }
+                    }
                     val now = System.currentTimeMillis()
-                    for (sample in parser.feed(buf.copyOf(n), now)) {
+                    for (sample in parser.feed(burstBuf.toByteArray(), now)) {
                         listener.onSample(sample)
                     }
                 }

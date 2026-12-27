@@ -12,8 +12,8 @@ android {
         applicationId = "com.juwei.t9ppro"
         minSdk = 24
         targetSdk = 35
-        versionCode = 220
-        versionName = "2.2.0"
+        versionCode = 231
+        versionName = "2.3.1"
     }
 
     buildTypes {

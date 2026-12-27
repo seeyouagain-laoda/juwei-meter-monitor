@@ -75,6 +75,7 @@ fun LoggerScreen(
 ) {
     val s = state.currentSample
     val seg = state.curSegment
+    val meterOnline = s?.isMeterConnected == true
     val visibleSamples = remember(state.samples, state.chartWindowSec) {
         val all = state.samples
         if (all.isEmpty() || state.chartWindowSec == 0) all
@@ -83,6 +84,19 @@ fun LoggerScreen(
             all.filter { it.timestampMs >= cutoff }
         }
     }
+    val hasMeterInView = remember(visibleSamples) { visibleSamples.any { it.isMeterConnected } }
+    // 未连接电流表且用户未手动勾选本机电池通道时，自动在曲线上显示本机电池电压与电流
+    val effectiveChannels = remember(state.enabledChannels, hasMeterInView) {
+        val hasBatChannel = state.enabledChannels.any {
+            it == ChartChannel.DEV_SOC || it == ChartChannel.DEV_V || it == ChartChannel.DEV_MA
+        }
+        if (!hasMeterInView && !hasBatChannel) {
+            setOf(ChartChannel.DEV_V, ChartChannel.DEV_MA)
+        } else {
+            state.enabledChannels
+        }
+    }
+    val showingAutoBatFallback = !hasMeterInView && effectiveChannels != state.enabledChannels
 
     var cursorFrac by remember { mutableStateOf<Float?>(null) }
     var selectMode by remember { mutableStateOf(false) }
@@ -127,7 +141,7 @@ fun LoggerScreen(
             .fillMaxSize()
             .background(MeterColors.Bg0)
     ) {
-        // 1. 顶部紧凑 3 联 KPI（金黄 V / 亮蓝 I / 玫红 W）
+        // 1. 顶部紧凑 3 联 KPI（未连接电流表时显示 0.00 并标明未连接）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -137,31 +151,71 @@ fun LoggerScreen(
         ) {
             CompactKpi(
                 label = "VBUS",
-                value = s?.let { String.format(Locale.US, "%.2f", it.vbus) } ?: "--",
+                value = if (meterOnline) String.format(Locale.US, "%.2f", s!!.vbus) else "0.00",
                 unit = "V",
-                sub = seg?.let { String.format(Locale.US, "低%.2f 峰%.2f", it.vMin, it.vMax) } ?: "低-- 峰--",
-                color = MeterColors.Voltage,
+                sub = if (meterOnline) {
+                    seg?.let { String.format(Locale.US, "低%.2f 峰%.2f", it.vMin, it.vMax) } ?: "低-- 峰--"
+                } else "未连接",
+                color = if (meterOnline) MeterColors.Voltage else MeterColors.Text3,
                 modifier = Modifier.weight(1f)
             )
             CompactKpi(
                 label = "IBUS",
-                value = s?.let { String.format(Locale.US, "%.2f", it.ibus) } ?: "--",
+                value = if (meterOnline) String.format(Locale.US, "%.2f", s!!.ibus) else "0.00",
                 unit = "A",
-                sub = seg?.let { String.format(Locale.US, "均%.2f 峰%.2f", it.iAvg, it.iMax) } ?: "均-- 峰--",
-                color = MeterColors.Current,
+                sub = if (meterOnline) {
+                    seg?.let { String.format(Locale.US, "均%.2f 峰%.2f", it.iAvg, it.iMax) } ?: "均-- 峰--"
+                } else "未连接",
+                color = if (meterOnline) MeterColors.Current else MeterColors.Text3,
                 modifier = Modifier.weight(1f)
             )
             CompactKpi(
                 label = "POWER",
-                value = s?.let { String.format(Locale.US, "%.2f", it.power) } ?: "--",
+                value = if (meterOnline) String.format(Locale.US, "%.2f", s!!.power) else "0.00",
                 unit = "W",
-                sub = seg?.let { String.format(Locale.US, "均%.2f 峰%.2f", it.pAvg, it.pMax) } ?: "均-- 峰--",
-                color = MeterColors.Power,
+                sub = if (meterOnline) {
+                    seg?.let { String.format(Locale.US, "均%.2f 峰%.2f", it.pAvg, it.pMax) } ?: "均-- 峰--"
+                } else "未连接",
+                color = if (meterOnline) MeterColors.Power else MeterColors.Text3,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        // 2. 工具条：时间窗 + 框选 + 暂停/自动日志/重连（已移除 5V 供电提示条）
+        // 1.5 本机设备实时电池状态条（电量 / 电压 / 电流 / 功率，离线持续监控）
+        val bat = state.deviceBattery
+        val batPctText = bat?.levelPct?.let { "$it%" } ?: "--"
+        val batVText = bat?.voltageV?.let { String.format(Locale.US, "%.3fV", it) } ?: "--"
+        val batMaText = bat?.currentMa?.let { String.format(Locale.US, "%+.0fmA", it) } ?: "--"
+        val batWText = bat?.powerW?.let { String.format(Locale.US, "%+.2fW", it) } ?: "--"
+        val batStatusText = bat?.statusLabel ?: "未知"
+        val batCol = when {
+            bat?.isCharging == true -> MeterColors.Online
+            bat?.levelPct != null && bat.levelPct <= 20 -> MeterColors.Danger
+            else -> MeterColors.Text2
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MeterColors.Bg2)
+                .border(0.5.dp, MeterColors.Line)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(batCol))
+                Text("本机", color = MeterColors.Text3, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(batStatusText, color = batCol, fontSize = 10.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(batPctText, color = Color(0xFF3DE09A), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, style = monoStyle())
+                Text(batVText, color = Color(0xFF2AF5FF), fontSize = 10.5.sp, style = monoStyle())
+                Text(batMaText, color = Color(0xFFB28CFF), fontSize = 10.5.sp, style = monoStyle())
+                Text(batWText, color = MeterColors.Power, fontSize = 10.5.sp, style = monoStyle())
+            }
+        }
+
+        // 2. 工具条：时间窗 + 框选 + 暂停/自动日志/重连
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -199,7 +253,7 @@ fun LoggerScreen(
         ) {
             DualAxisChart(
                 samples = visibleSamples,
-                enabled = state.enabledChannels,
+                enabled = effectiveChannels,
                 cursorFrac = cursorFrac,
                 selA = selA,
                 selB = selB,
@@ -238,7 +292,20 @@ fun LoggerScreen(
 
             // 浮层：区间框选结果 或 十字游标读数
             val r = state.rangeSummary
-            if (r != null && selectMode) {
+            if (showingAutoBatFallback && visibleSamples.isNotEmpty() && cursorFrac == null && !(r != null && selectMode)) {
+                Text(
+                    text = "电流表未连接 · 自动显示本机电池电压(V) / 电流(mA)",
+                    color = Color(0xFF9EEAF9),
+                    fontSize = 9.5.sp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xCC111317))
+                        .border(1.dp, Color(0x662AF5FF), RoundedCornerShape(3.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            } else if (r != null && selectMode) {
                 Text(
                     text = String.format(
                         Locale.US,
@@ -259,14 +326,20 @@ fun LoggerScreen(
             } else if (cursorFrac != null && visibleSamples.isNotEmpty()) {
                 val idx = (cursorFrac!!.coerceIn(0f, 1f) * (visibleSamples.size - 1)).toInt()
                 val cs = visibleSamples[idx]
+                val batPart = buildString {
+                    cs.deviceBatteryPct?.let { append("  电池$it%") }
+                    cs.deviceBatteryV?.let { append(String.format(Locale.US, "/%.3fV", it)) }
+                    cs.deviceBatteryMa?.let { append(String.format(Locale.US, "/%+.0fmA", it)) }
+                }
+                val meterTag = if (cs.isMeterConnected) "" else "[未连接] "
                 Text(
                     text = String.format(
                         Locale.US,
-                        "%s  %.2fV  %.2fA  %.2fW  %.0f°C",
-                        fmtTime(cs.timestampMs), cs.vbus, cs.ibus, cs.power, cs.cpuTemp
+                        "%s  %s%.2fV  %.2fA  %.2fW  %.0f°C%s",
+                        fmtTime(cs.timestampMs), meterTag, cs.vbus, cs.ibus, cs.power, cs.cpuTemp, batPart
                     ),
                     color = MeterColors.Text,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     style = monoStyle(),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -305,8 +378,14 @@ fun LoggerScreen(
                     Spacer(Modifier.width(4.dp))
                     val latest = s?.let { channelValue(it, ch) }
                     val num = latest?.let {
-                        if (ch == ChartChannel.TEMP) String.format(Locale.US, " %.0f°C", it)
-                        else String.format(Locale.US, " %.2f%s", it, ch.unit)
+                        when (ch) {
+                            ChartChannel.TEMP, ChartChannel.DEV_SOC, ChartChannel.DEV_MA ->
+                                String.format(Locale.US, if (ch == ChartChannel.DEV_MA) " %+.0f%s" else " %.0f%s", it, ch.unit)
+                            ChartChannel.DEV_V ->
+                                String.format(Locale.US, " %.3f%s", it, ch.unit)
+                            else ->
+                                String.format(Locale.US, " %.2f%s", it, ch.unit)
+                        }
                     } ?: ""
                     Text(
                         text = "${ch.label}$num",
@@ -329,58 +408,73 @@ fun LoggerScreen(
             Text("实时采样记录（最新在顶）", color = MeterColors.Text2, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("共 ${state.samples.size} 条 · 段 #${seg?.id ?: 1}", color = MeterColors.Text3, fontSize = 10.sp, style = monoStyle())
         }
-        // 表头（极简：时间 | V | A | W | 表温 | 段）
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MeterColors.Bg1)
-                .padding(horizontal = 8.dp, vertical = 3.dp)
-        ) {
-            Text("时间", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.weight(1.3f))
-            Text("电压(V)", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.weight(1.0f))
-            Text("电流(A)", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.weight(1.0f))
-            Text("功率(W)", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.weight(1.0f))
-            Text("表温(°C)", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.weight(0.95f))
-            Text("段", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.weight(0.55f))
-        }
-        HorizontalDivider(color = MeterColors.Line, thickness = 1.dp)
+        // 表头（横向可滑动，含表状态、表体参数与本机实时电池电量/电压/电流/功率）
+        val tableScroll = rememberScrollState()
+        val tableWidth = 656.dp
+        Column(modifier = Modifier.fillMaxWidth().horizontalScroll(tableScroll)) {
+            Row(
+                modifier = Modifier
+                    .width(tableWidth)
+                    .background(MeterColors.Bg1)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text("时间", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.width(62.dp))
+                Text("表状态", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.width(44.dp))
+                Text("电压(V)", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.width(54.dp))
+                Text("电流(A)", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.width(54.dp))
+                Text("功率(W)", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.width(56.dp))
+                Text("表温", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.width(40.dp))
+                Text("电量%", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.width(46.dp))
+                Text("电池(V)", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.width(60.dp))
+                Text("电池(mA)", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.width(64.dp))
+                Text("电池(W)", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.width(58.dp))
+                Text("段", color = MeterColors.Text3, fontSize = 9.sp, modifier = Modifier.width(34.dp))
+            }
+            HorizontalDivider(color = MeterColors.Line, thickness = 1.dp, modifier = Modifier.width(tableWidth))
 
-        val recentRows = remember(state.samples) { state.samples.takeLast(60).asReversed() }
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(176.dp)
-                .background(MeterColors.Bg0)
-        ) {
-            if (recentRows.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "暂无实测数据 · 点击顶部设备条进行蓝牙连接 / BLE / OTG",
-                            color = MeterColors.Text3,
-                            fontSize = 11.sp
-                        )
+            val recentRows = remember(state.samples) { state.samples.takeLast(60).asReversed() }
+            LazyColumn(
+                modifier = Modifier
+                    .width(tableWidth)
+                    .height(176.dp)
+                    .background(MeterColors.Bg0)
+            ) {
+                if (recentRows.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier.width(tableWidth).padding(vertical = 28.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                "  正在采样本机电池充放电数据…",
+                                color = MeterColors.Text3,
+                                fontSize = 11.sp
+                            )
+                        }
                     }
-                }
-            } else {
-                items(recentRows) { r ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 3.5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(fmtTime(r.timestampMs), color = MeterColors.Text2, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.weight(1.3f))
-                        Text(String.format(Locale.US, "%.2f", r.vbus), color = MeterColors.Voltage, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.weight(1.0f))
-                        Text(String.format(Locale.US, "%.2f", r.ibus), color = MeterColors.Current, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.weight(1.0f))
-                        Text(String.format(Locale.US, "%.2f", r.power), color = MeterColors.Power, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.weight(1.0f))
-                        Text(String.format(Locale.US, "%.0f", r.cpuTemp), color = MeterColors.Temp, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.weight(0.95f))
-                        Text("#${r.segId}", color = MeterColors.Text3, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.weight(0.55f))
+                } else {
+                    items(recentRows) { r ->
+                        val online = r.isMeterConnected
+                        Row(
+                            modifier = Modifier
+                                .width(tableWidth)
+                                .padding(horizontal = 8.dp, vertical = 3.5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(fmtTime(r.timestampMs), color = MeterColors.Text2, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.width(62.dp))
+                            Text(if (online) "已连" else "未连", color = if (online) MeterColors.Online else MeterColors.Text3, fontSize = 9.5.sp, modifier = Modifier.width(44.dp))
+                            Text(String.format(Locale.US, "%.2f", r.vbus), color = if (online) MeterColors.Voltage else MeterColors.Text3, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.width(54.dp))
+                            Text(String.format(Locale.US, "%.2f", r.ibus), color = if (online) MeterColors.Current else MeterColors.Text3, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.width(54.dp))
+                            Text(String.format(Locale.US, "%.2f", r.power), color = if (online) MeterColors.Power else MeterColors.Text3, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.width(56.dp))
+                            Text(if (online) String.format(Locale.US, "%.0f°", r.cpuTemp) else "0°", color = if (online) MeterColors.Temp else MeterColors.Text3, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.width(40.dp))
+                            Text(r.deviceBatteryPct?.let { "$it%" } ?: "--", color = Color(0xFF3DE09A), fontSize = 10.sp, style = monoStyle(), modifier = Modifier.width(46.dp))
+                            Text(r.deviceBatteryV?.let { String.format(Locale.US, "%.3f", it) } ?: "--", color = Color(0xFF2AF5FF), fontSize = 10.sp, style = monoStyle(), modifier = Modifier.width(60.dp))
+                            Text(r.deviceBatteryMa?.let { String.format(Locale.US, "%+.0f", it) } ?: "--", color = Color(0xFFB28CFF), fontSize = 10.sp, style = monoStyle(), modifier = Modifier.width(64.dp))
+                            Text(r.deviceBatteryW?.let { String.format(Locale.US, "%+.2f", it) } ?: "--", color = MeterColors.Power, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.width(58.dp))
+                            Text(if (online) "#${r.segId}" else "--", color = MeterColors.Text3, fontSize = 10.sp, style = monoStyle(), modifier = Modifier.width(34.dp))
+                        }
+                        HorizontalDivider(color = Color(0xFF191D25), thickness = 0.5.dp)
                     }
-                    HorizontalDivider(color = Color(0xFF191D25), thickness = 0.5.dp)
                 }
             }
         }
@@ -490,7 +584,7 @@ private fun DualAxisChart(
             paint.textAlign = android.graphics.Paint.Align.CENTER
             paint.textSize = 11.sp.toPx()
             drawContext.canvas.nativeCanvas.drawText(
-                "等待真实串口数据流入…",
+                "等待数据采集中…",
                 padL + pw / 2f,
                 padT + ph / 2f,
                 paint
@@ -498,47 +592,55 @@ private fun DualAxisChart(
             return@Canvas
         }
 
-        val leftChs = enabled.filter { it.isLeftAxis }
-        val rightChs = enabled.filter { !it.isLeftAxis }
+        val leftChs = enabled.filter { it.isLeftAxis && !it.selfScale }
+        val rightChs = enabled.filter { !it.isLeftAxis && !it.selfScale }
+        val selfLeft = enabled.firstOrNull { it.isLeftAxis && it.selfScale }
+        val selfRight = enabled.firstOrNull { !it.isLeftAxis && it.selfScale }
 
-        fun bounds(chs: List<ChartChannel>): Pair<Double, Double> {
+        fun bounds(chs: List<ChartChannel>, allowNegative: Boolean = false): Pair<Double, Double> {
             var mn = Double.MAX_VALUE
             var mx = -Double.MAX_VALUE
             chs.forEach { ch ->
                 samples.forEach { s ->
-                    val v = channelValue(s, ch)
+                    val v = channelValue(s, ch) ?: return@forEach
                     if (v < mn) mn = v
                     if (v > mx) mx = v
                 }
             }
+            if (mn == Double.MAX_VALUE) return 0.0 to 1.0
             val minSpan = chs.maxOfOrNull { it.minSpan } ?: 1.0
             val span = (mx - mn).coerceAtLeast(minSpan)
-            return (mn - span * 0.14).coerceAtLeast(0.0) to (mx + span * 0.14)
+            val lo = if (allowNegative) mn - span * 0.14 else (mn - span * 0.14).coerceAtLeast(0.0)
+            return lo to (mx + span * 0.14)
         }
 
-        val lb = if (leftChs.isNotEmpty()) bounds(leftChs) else null
-        val rb = if (rightChs.isNotEmpty()) bounds(rightChs) else null
+        val lb = if (leftChs.isNotEmpty()) bounds(leftChs) else selfLeft?.let { bounds(listOf(it)) }
+        val rb = if (rightChs.isNotEmpty()) bounds(rightChs) else selfRight?.let { bounds(listOf(it), allowNegative = it == ChartChannel.DEV_MA) }
+        val leftLabelColor = leftChs.firstOrNull()?.colorHex ?: selfLeft?.colorHex
+        val rightLabelColor = rightChs.firstOrNull()?.colorHex ?: selfRight?.colorHex
+        val leftFmt = if (leftChs.isEmpty() && selfLeft == ChartChannel.DEV_V) "%.3f" else "%.2f"
+        val rightFmt = if (rightChs.isEmpty() && (selfRight == ChartChannel.DEV_MA || selfRight == ChartChannel.DEV_SOC)) "%.0f" else "%.2f"
 
-        if (lb != null) {
-            paint.color = leftChs.first().colorHex.toInt()
+        if (lb != null && leftLabelColor != null) {
+            paint.color = leftLabelColor.toInt()
             paint.textAlign = android.graphics.Paint.Align.RIGHT
             for (i in 0..4) {
                 val v = lb.second - (lb.second - lb.first) * i / 4.0
                 drawContext.canvas.nativeCanvas.drawText(
-                    String.format(Locale.US, "%.2f", v),
+                    String.format(Locale.US, leftFmt, v),
                     padL - 4.dp.toPx(),
                     padT + ph * i / 4f + 3.dp.toPx(),
                     paint
                 )
             }
         }
-        if (rb != null) {
-            paint.color = rightChs.first().colorHex.toInt()
+        if (rb != null && rightLabelColor != null) {
+            paint.color = rightLabelColor.toInt()
             paint.textAlign = android.graphics.Paint.Align.LEFT
             for (i in 0..4) {
                 val v = rb.second - (rb.second - rb.first) * i / 4.0
                 drawContext.canvas.nativeCanvas.drawText(
-                    String.format(Locale.US, "%.2f", v),
+                    String.format(Locale.US, rightFmt, v),
                     padL + pw + 4.dp.toPx(),
                     padT + ph * i / 4f + 3.dp.toPx(),
                     paint
@@ -574,18 +676,33 @@ private fun DualAxisChart(
 
         val stepX = pw / (samples.size - 1)
         enabled.forEach { ch ->
-            val b = if (ch.isLeftAxis) lb else rb
+            val b = if (ch.selfScale) {
+                bounds(listOf(ch), allowNegative = ch == ChartChannel.DEV_MA)
+            } else if (ch.isLeftAxis) {
+                lb
+            } else {
+                rb
+            }
             if (b != null) {
                 val path = Path()
+                var started = false
                 samples.forEachIndexed { idx, s ->
+                    val v = channelValue(s, ch) ?: return@forEachIndexed
                     val x = padL + idx * stepX
-                    val ratio = ((channelValue(s, ch) - b.first) / (b.second - b.first).coerceAtLeast(0.0001))
+                    val ratio = ((v - b.first) / (b.second - b.first).coerceAtLeast(0.0001))
                         .toFloat()
                         .coerceIn(0f, 1f)
                     val y = padT + ph - ratio * ph
-                    if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    if (!started) {
+                        path.moveTo(x, y)
+                        started = true
+                    } else {
+                        path.lineTo(x, y)
+                    }
                 }
-                drawPath(path, Color(ch.colorHex), style = Stroke(2.2f, cap = StrokeCap.Round))
+                if (started) {
+                    drawPath(path, Color(ch.colorHex), style = Stroke(2.2f, cap = StrokeCap.Round))
+                }
             }
         }
 
@@ -602,11 +719,14 @@ private fun DualAxisChart(
     }
 }
 
-private fun channelValue(s: TelemetrySample, ch: ChartChannel): Double = when (ch) {
+private fun channelValue(s: TelemetrySample, ch: ChartChannel): Double? = when (ch) {
     ChartChannel.VBUS -> s.vbus
     ChartChannel.IBUS -> s.ibus
     ChartChannel.POWER -> s.power
     ChartChannel.TEMP -> s.cpuTemp
+    ChartChannel.DEV_SOC -> s.deviceBatteryPct?.toDouble()
+    ChartChannel.DEV_V -> s.deviceBatteryV
+    ChartChannel.DEV_MA -> s.deviceBatteryMa
 }
 
 fun monoStyle(): TextStyle = TextStyle(

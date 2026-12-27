@@ -27,8 +27,8 @@
 | 路径 | 说明 |
 | --- | --- |
 | `pc-web-monitor/` | PC 端网页监控工作台（Python 标准库，无 `pyserial` / `bleak` 依赖，双击 `start.bat` 启动） |
-| `android-app/` | Android 竖屏监控 App 完整源码（Kotlin + Jetpack Compose，v2.2.0） |
-| `releases/` | 已签名可直接安装的 `Juwei_Monitor_v2.2.0.apk` 与免安装单文件 `Juwei_Monitor_v2.2.0.exe` |
+| `android-app/` | Android 竖屏监控 App 完整源码（Kotlin + Jetpack Compose，v2.3.1） |
+| `releases/` | 已签名可直接安装的 `Juwei_Monitor_v2.3.1.apk`（保留 `v2.2.0.apk`）与免安装单文件 `Juwei_Monitor_v2.2.0.exe` |
 | `docs/PROTOCOL.md` | 蓝牙 SPP / BLE 36B 帧、校验算法、`0x11` 远控指令、USB HID 64B 帧与字段读取/修改全解 |
 | `docs/LOGGING_REFERENCE.md` | 参考 POWER-Z KM003C / WITRN C5 / FNIRSI FNB58 的日志保存、开关、采样率与停录触发对照 |
 | `reference-official/` | 官方原版资料参考归档（APK、PC EXE、T9P PC 安装包、联机说明 PDF/TXT） |
@@ -63,10 +63,12 @@ CSV 日志默认输出到 `logs/`，仅在点击页面「自动日志」开关�
 
 ### 2. Android 竖屏监控 App
 
-1. 直接安装 `releases/Juwei_Monitor_v2.2.0.apk`（Android 7.0+，API 24+，目标 API 35）。
+1. 直接安装 `releases/Juwei_Monitor_v2.3.1.apk`（Android 7.0+，API 24+，目标 API 35）。
 2. 在手机系统蓝牙设置中先配对你的电流表（常见配对码 `1234`），打开 App 点击顶部设备条选择「蓝牙连接 / SPP」连接（也支持 `BLE` 和 `USB OTG HID`）。
-3. 需要保存测量数据时，在顶部工具条或「记录」页点击「**自动日志: 关 → 开**」（或点「**手动录制**」），并按需选择 `1s / 2s / 5s` 记录间隔与「满电停录」。
-4. 录制文件可在系统文件管理器 **`下载/JuweiMeter/`** 中直接查看，或在 App 内一键分享导出。
+3. **后台/息屏保活与时间戳校准**：v2.3.1 起内置 `connectedDevice | dataSync` 前台服务与 `PARTIAL_WAKE_LOCK`，独立后台单线程处理采样与 CSV 写入，并对唤醒后的突发积压帧按表体计时器回推校准时间戳；国产 ROM 建议在「统计」页点击「忽略电池优化（后台保活）」设为无限制。
+4. **离线本机电池监控**：未连接电流表时仍每秒采集本机电量（`%`）、电池电压（`V`）、电池电流（`mA`）与功率（`W`），电流表侧显示 `0.00` 与「未连接」，曲线自动切换为本机电压/电流；CSV 使用 `Juwei_BAT_` 前缀并同步标注 `电流表状态=未连接`。
+5. 需要保存测量数据时，在顶部工具条或「记录」页点击「**自动日志: 关 → 开**」（或点「**手动录制**」），并按需选择 `1s / 2s / 5s` 记录间隔与「满电停录」。
+6. 录制文件可在系统文件管理器 **`下载/JuweiMeter/`** 中直接查看，或在 App 内一键分享导出。
 
 ### 3. 本地编译 Android 源码
 

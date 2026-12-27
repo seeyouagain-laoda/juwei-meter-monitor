@@ -12,6 +12,13 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Android 7~9 写入公共下载目录 Download/JuweiMeter/ 所需权限；Android 10+ 走 MediaStore 免权限 -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- 后台/息屏持续采集与保活所需权限 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- USB OTG Host 权限（可选硬件特性，兼容无 OTG 设备） -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
@@ -43,6 +50,12 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/usb_device_filter" />
         </activity>
+
+        <!-- 后台/息屏保活前台服务（持 PARTIAL_WAKE_LOCK 防止采样暂停与时间错乱） -->
+        <service
+            android:name=".service.MeterForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|dataSync" />
 
         <!-- CSV 导出共享 Provider -->
         <provider

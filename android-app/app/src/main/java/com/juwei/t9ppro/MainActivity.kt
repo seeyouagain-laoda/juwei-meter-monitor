@@ -1,10 +1,14 @@
 package com.juwei.t9ppro
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.hardware.usb.UsbManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -164,11 +168,45 @@ private fun PowerMonitorApp(
 
     fun requestBtAndScan() {
         val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+            buildList {
+                add(Manifest.permission.BLUETOOTH_SCAN)
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }.toTypedArray()
         } else {
             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         }
         btPermLauncher.launch(perms)
+    }
+
+    @SuppressLint("BatteryLife")
+    fun requestIgnoreBatteryOpt() {
+        val pm = ctx.getSystemService(PowerManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true) {
+                Toast.makeText(ctx, "已开启后台无限制保活", Toast.LENGTH_SHORT).show()
+                return
+            }
+            try {
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:${ctx.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                ctx.startActivity(intent)
+            } catch (_: Exception) {
+                try {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    )
+                } catch (_: Exception) {
+                    Toast.makeText(ctx, "请在系统设置中将本应用设为「无限制」", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     Scaffold(
@@ -209,6 +247,7 @@ private fun PowerMonitorApp(
                     onClearBuffer = vm::clearBuffer,
                     onSendCommand = vm::sendMeterCommand,
                     onToggleKeepScreen = vm::toggleKeepScreenOn,
+                    onRequestBatteryOpt = ::requestIgnoreBatteryOpt,
                     onCaptureIdle = vm::captureCableIdle,
                     onCaptureLoad = vm::captureCableLoad,
                     onClearCable = vm::clearCableTest
@@ -262,7 +301,7 @@ private fun WorkbenchTopBar(
         is ConnectionState.Connected -> MeterColors.Online to "${c.mode.shortLabel}·${c.deviceName}"
         is ConnectionState.Connecting -> MeterColors.Warn to "连接中…"
         is ConnectionState.Error -> MeterColors.Danger to "重连中"
-        ConnectionState.Disconnected -> MeterColors.Text3 to "选择设备"
+        is ConnectionState.Disconnected -> MeterColors.Text3 to "未连接"
     }
 
     Row(
@@ -379,7 +418,13 @@ private fun WorkbenchBottomBar(
             }
         }
         // 极细底部状态条
-        val ago = if (state.lastRxMs > 0L) String.format("%.1fs前", (nowMs - state.lastRxMs).coerceAtLeast(0L) / 1000.0) else "--"
+        val meterOnline = state.connectionState is ConnectionState.Connected
+        val statusText = if (meterOnline) {
+            val ago = if (state.lastRxMs > 0L) String.format("%.1fs前", (nowMs - state.lastRxMs).coerceAtLeast(0L) / 1000.0) else "--"
+            "表帧 ${state.rxCount} · 更新 $ago"
+        } else {
+            "电流表未连接 · 本机采样 ${state.samples.size} 条"
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -388,7 +433,7 @@ private fun WorkbenchBottomBar(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                "帧 ${state.rxCount} · 更新 $ago",
+                statusText,
                 color = MeterColors.Text3,
                 fontSize = 9.sp,
                 style = monoStyle()

@@ -54,7 +54,7 @@ fun RecordsScreen(
             rightAction = (if (state.autoLog) "● 自动保存: 开" else "○ 自动保存: 关") to onToggleAutoLog
         ) {
             Text(
-                text = "保存位置：手机公共目录「下载/JuweiMeter/」（系统文件管理器直接可见）",
+                text = "保存位置：手机公共目录「下载/JuweiMeter/」· 未连接电流表时仍记录本机电池（表体列置 0 并标记未连接）",
                 color = MeterColors.Voltage,
                 fontSize = 10.sp
             )

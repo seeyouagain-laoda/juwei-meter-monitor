@@ -36,7 +36,7 @@ class CsvLogManager(private val context: Context) {
         const val SUB_DIR = "JuweiMeter"
         const val DISPLAY_DIR = "下载/JuweiMeter/"
         private const val CSV_HEADER =
-            "时间,电压(V),电流(A),功率(W),D+(V),D-(V),CC1(V),CC2(V),表体温度(C),分段,本段备注,表体累计(mAh),表体累计(Wh),校验\n"
+            "时间,电流表状态,电压(V),电流(A),功率(W),D+(V),D-(V),CC1(V),CC2(V),表体温度(C),设备电量(%),设备电压(V),设备电流(mA),设备功率(W),分段,本段备注,表体累计(mAh),表体累计(Wh),校验\n"
     }
 
     private var writer: BufferedWriter? = null
@@ -55,6 +55,7 @@ class CsvLogManager(private val context: Context) {
         return File(base, SUB_DIR).apply { if (!exists()) mkdirs() }
     }
 
+    @Synchronized
     fun startSession(prefix: String = "Juwei"): String {
         stopSession()
         val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.CHINA).format(Date())
@@ -96,18 +97,27 @@ class CsvLogManager(private val context: Context) {
         return fileName
     }
 
+    @Synchronized
     fun append(sample: TelemetrySample, segLabel: String = "") {
         val bw = writer ?: return
         val tStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date(sample.timestampMs))
         val safeNote = segLabel.replace(",", " ").replace("\n", " ").replace("\r", " ").trim()
+        val meterStatus = if (sample.isMeterConnected) "已连接" else "未连接"
+        val batPctStr = sample.deviceBatteryPct?.toString() ?: ""
+        val batVStr = sample.deviceBatteryV?.let { String.format(Locale.US, "%.3f", it) } ?: ""
+        val batMaStr = sample.deviceBatteryMa?.let { String.format(Locale.US, "%.0f", it) } ?: ""
+        val batWStr = sample.deviceBatteryW?.let { String.format(Locale.US, "%.2f", it) } ?: ""
         bw.write(
             String.format(
                 Locale.US,
-                "%s,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%.1f,%d,%s,%.1f,%.2f,%s\n",
+                "%s,%s,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%.1f,%s,%s,%s,%s,%d,%s,%.1f,%.2f,%s\n",
                 tStr,
+                meterStatus,
                 sample.vbus, sample.ibus, sample.power,
                 sample.dp, sample.dm, sample.cc1, sample.cc2,
-                sample.cpuTemp, sample.segId,
+                sample.cpuTemp,
+                batPctStr, batVStr, batMaStr, batWStr,
+                sample.segId,
                 safeNote,
                 sample.capMah, sample.eleWh,
                 if (sample.checksumOk) "OK" else "ERR"
@@ -120,6 +130,7 @@ class CsvLogManager(private val context: Context) {
         }
     }
 
+    @Synchronized
     fun stopSession(): LogFileInfo? {
         val bw = writer
         val os = outputStream

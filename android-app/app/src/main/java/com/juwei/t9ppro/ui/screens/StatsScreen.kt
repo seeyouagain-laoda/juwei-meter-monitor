@@ -48,6 +48,7 @@ fun StatsScreen(
     onClearBuffer: () -> Unit,
     onSendCommand: (String) -> Unit,
     onToggleKeepScreen: () -> Unit,
+    onRequestBatteryOpt: () -> Unit,
     onCaptureIdle: () -> Unit,
     onCaptureLoad: () -> Unit,
     onClearCable: () -> Unit
@@ -68,6 +69,38 @@ fun StatsScreen(
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // 本机设备实时电池信息与后台保活
+        val bat = state.deviceBattery
+        PanelBox("本机设备电池（与采样同步写入 CSV）") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                KvCell("实时电量", bat?.levelPct?.let { "$it%" } ?: "--", Color(0xFF3DE09A), Modifier.weight(1f))
+                KvCell("电池电压", bat?.voltageV?.let { String.format(Locale.US, "%.3f V", it) } ?: "--", Color(0xFF2AF5FF), Modifier.weight(1f))
+                KvCell("电池电流", bat?.currentMa?.let { String.format(Locale.US, "%+.0f mA", it) } ?: "--", Color(0xFFB28CFF), Modifier.weight(1f))
+            }
+            Text(
+                text = "状态：${bat?.statusLabel ?: "未知"} · 电池功率：${bat?.powerW?.let { String.format(Locale.US, "%+.2f W", it) } ?: "--"} · 原始电流：${bat?.rawCurrent ?: "--"} (${bat?.unitLabel ?: "--"})",
+                color = MeterColors.Text3,
+                fontSize = 10.sp,
+                style = monoStyle()
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CtrlBtn(
+                    label = if (state.keepScreenOn) "屏幕常亮：开" else "屏幕常亮：关",
+                    bg = if (state.keepScreenOn) MeterColors.Online.copy(alpha = 0.16f) else MeterColors.Bg2,
+                    fg = if (state.keepScreenOn) MeterColors.Online else MeterColors.Text2,
+                    modifier = Modifier.weight(1f),
+                    onClick = onToggleKeepScreen
+                )
+                CtrlBtn(
+                    label = "忽略电池优化（后台保活）",
+                    bg = MeterColors.Bg2,
+                    fg = MeterColors.Voltage,
+                    modifier = Modifier.weight(1.25f),
+                    onClick = onRequestBatteryOpt
+                )
+            }
+        }
+
         // 当前段实时统计
         PanelBox("当前设备分段统计（段 #${seg?.id ?: 1}）", rightAction = "手动新段" to onNewSegment) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -142,15 +175,6 @@ fun StatsScreen(
                     CtrlBtn("清零 mAh", MeterColors.Bg2, MeterColors.Danger, Modifier.weight(1f)) { confirmReset = "reset_ah" }
                     CtrlBtn("清曲线", MeterColors.Bg2, MeterColors.Text2, Modifier.weight(1f), onClick = onClearBuffer)
                 }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CtrlBtn(
-                    label = if (state.keepScreenOn) "屏幕常亮：开" else "屏幕常亮：关",
-                    bg = if (state.keepScreenOn) MeterColors.Online.copy(alpha = 0.16f) else MeterColors.Bg2,
-                    fg = if (state.keepScreenOn) MeterColors.Online else MeterColors.Text2,
-                    modifier = Modifier.weight(1f),
-                    onClick = onToggleKeepScreen
-                )
             }
         }
 
