@@ -747,7 +747,7 @@ async function loadPorts() {
 function renderDevices() {
   const box = $("devList");
   if (!ports.length) {
-    box.innerHTML = `<div class="dev-box err"><div class="dev-row1"><span class="dev-name">未检测到真实串口</span><span class="dev-tag">离线</span></div><div class="dev-sub">请确认蓝牙已配对 UC96_SPP</div></div>`;
+    box.innerHTML = `<div class="dev-box err"><div class="dev-row1"><span class="dev-name">未检测到真实串口</span><span class="dev-tag">离线</span></div><div class="dev-sub">请确认电流表已通过蓝牙配对连接</div></div>`;
     return;
   }
   box.innerHTML = ports.map((p) => {
@@ -756,7 +756,7 @@ function renderDevices() {
     const tag = isSel ? (curStatus === "connected" ? "在线" : curStatus === "connecting" ? "连接中" : "超时") : "切换";
     return (
       `<div class="dev-box ${cls}" onclick="connectSerial('${p.port}')">` +
-      `<div class="dev-row1"><span class="dev-name">${p.port} · ${p.is_outgoing_bt ? "UC96_SPP" : "串口"}</span><span class="dev-tag">${tag}</span></div>` +
+      `<div class="dev-row1"><span class="dev-name">${p.port} · ${p.is_outgoing_bt ? "蓝牙连接" : "串口"}</span><span class="dev-tag">${tag}</span></div>` +
       `<div class="dev-sub">${p.label.replace(p.port + " · ", "")}</div></div>`
     );
   }).join("");

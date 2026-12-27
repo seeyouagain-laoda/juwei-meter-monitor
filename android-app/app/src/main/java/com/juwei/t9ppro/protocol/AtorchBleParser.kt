@@ -7,7 +7,7 @@ import java.util.UUID
 
 /**
  * 炬为（ATorch）通用 BLE / SPP FF 55 协议解析与远控指令构造器。
- * 校验和与扩展字段（ovpV / ocpA / backlight）已在真实 UC96_SPP 上逐帧实测验证。
+ * 校验和与扩展字段（ovpV / ocpA / backlight）已在真实经典蓝牙 SPP 36B 帧上逐帧实测验证。
  */
 class AtorchBleParser(private val mode: TransportMode) {
 

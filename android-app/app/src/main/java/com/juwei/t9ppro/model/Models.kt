@@ -10,7 +10,7 @@ enum class TransportMode(val label: String, val shortLabel: String) {
 }
 
 /**
- * 单帧真实测量采样点（兼容 UC96_SPP 36B / BLE 36B / T9P USB HID 64B）。
+ * 单帧真实测量采样点（兼容 蓝牙 SPP 36B / BLE 36B / T9P USB HID 64B）。
  */
 data class TelemetrySample(
     val timestampMs: Long,

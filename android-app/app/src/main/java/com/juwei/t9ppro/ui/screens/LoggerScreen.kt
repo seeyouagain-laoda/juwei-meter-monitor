@@ -359,7 +359,7 @@ fun LoggerScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            "暂无实测数据 · 点击顶部设备条连接 UC96_SPP / BLE / OTG",
+                            "暂无实测数据 · 点击顶部设备条进行蓝牙连接 / BLE / OTG",
                             color = MeterColors.Text3,
                             fontSize = 11.sp
                         )

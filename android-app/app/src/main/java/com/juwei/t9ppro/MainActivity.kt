@@ -444,7 +444,7 @@ private fun ConnectDialog(
                 }
 
                 val tip = when (state.scanMode) {
-                    TransportMode.SPP -> "经典蓝牙（推荐 UC96_SPP，先在系统配对码 1234）"
+                    TransportMode.SPP -> "蓝牙连接（先在系统蓝牙配对电流表，常见配对码 1234）"
                     TransportMode.BLE -> "低功耗蓝牙（ATorch FFE0/FFE1 透传）"
                     TransportMode.USB_HID -> "OTG 有线直连 T9P（0483:5750，含 CC1/CC2）"
                 }
@@ -467,7 +467,7 @@ private fun ConnectDialog(
                                 .background(MeterColors.Bg0)
                                 .border(
                                     1.dp,
-                                    if (dev.name.contains("UC96", true) || dev.name.contains("T9P", true))
+                                    if (dev.bonded || dev.name.contains("T9P", true) || dev.name.contains("ATORCH", true))
                                         MeterColors.Online
                                     else MeterColors.Line,
                                     RoundedCornerShape(3.dp)

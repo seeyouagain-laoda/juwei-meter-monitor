@@ -45,7 +45,7 @@ LOG_DIR.mkdir(parents=True, exist_ok=True)
 INDEX_HTML = RESOURCE_DIR / "index.html"
 
 HOST = "127.0.0.1"
-PORT = int(os.environ.get("UC96_PORT", "18960"))
+PORT = int(os.environ.get("JUWEI_PORT", "18960"))
 FRAME_LEN = 36
 MAX_HISTORY = 10800  # 1Hz 下可保存 3 小时实时曲线
 
@@ -417,7 +417,7 @@ class MonitorHub:
             except Exception:
                 pass
         ts = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
-        self.csv_path = LOG_DIR / f"UC96_{ts}.csv"
+        self.csv_path = LOG_DIR / f"Juwei_{ts}.csv"
         self.csv_file = open(self.csv_path, "w", newline="", encoding="utf-8-sig")
         self.csv_writer = csv.writer(self.csv_file)
         self.csv_writer.writerow([
@@ -865,7 +865,7 @@ class Handler(BaseHTTPRequestHandler):
                     r["meter_mah"], r["meter_wh"]
                 ])
             raw = out.getvalue().encode("utf-8")
-            fn = f"UC96_{dt.datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+            fn = f"Juwei_{dt.datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
             self.send_response(200)
             self.send_header("Content-Type", "text/csv; charset=utf-8")
             self.send_header("Content-Disposition", f'attachment; filename="{fn}"')

@@ -216,7 +216,7 @@ class BleTransport(
 }
 
 /**
- * 经典蓝牙 SPP 链路（直连 UC96_SPP / 00001101-...，配对码 1234）。
+ * 通用蓝牙连接（经典蓝牙 SPP 00001101-...，常见配对码 1234）。
  */
 @SuppressLint("MissingPermission")
 class SppTransport(

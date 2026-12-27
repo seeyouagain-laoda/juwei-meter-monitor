@@ -3,7 +3,8 @@
 面向 **炬为 / ATorch** 系列 USB 充电流表的开源上位机套件，包含 **PC 网页监控版（零依赖 Python）** 与 **Android 竖屏监控 App（Kotlin + Jetpack Compose）**，同时公开实测逆向整理的完整通信协议文档、专业仪表的日志录制机制对照以及官方原版软件参考包。
 
 > **实测设备声明**
-> - 本项目实机联调与协议校验基于：**炬为 Type-C / USB 安全充电多功能测检侧移十字表板**（蓝牙名称 `UC96_SPP`，经典蓝牙 SPP 36 字节 `FF 55 01 03` 帧）。
+> - 本项目实机联调与协议校验基于：**炬为 Type-C / USB 安全充电多功能测检侧移十字表板**（经典蓝牙 SPP 36 字节 `FF 55 01 03` 帧）。
+> - 不同型号与批次的蓝牙广播名称各不相同，本工具界面统一显示为「**蓝牙连接**」，不将特定设备的蓝牙名称作为默认名称。
 > - 炬为 / ATorch 其他型号（T9P、T3P、UD18、UD24、DL24 等）未做实机测试；根据官方软件与协议家族推断**理论上通用**，如需适配具体字段请对照 [docs/PROTOCOL.md](docs/PROTOCOL.md)。
 
 ## 仓库目录
@@ -35,7 +36,7 @@
 
 - **方式 A（推荐，免安装单文件 EXE）**：直接下载运行 `releases/Juwei_Monitor_v2.2.0.exe`。启动后自动在本地起后端服务并拉起系统 Edge / Chrome 的 `--app=` 独立桌面窗口（无地址栏、无标签页，关闭窗口即自动退出后台进程）；如需改用默认浏览器打开，可运行 `Juwei_Monitor_v2.2.0.exe --browser`。CSV 日志保存在 EXE 同级 `logs/` 目录，默认不创建文件。
 - **方式 B（源码运行，零依赖）**：
-  1. 在 Windows 系统蓝牙设置中配对电流表（常见名称 `UC96_SPP`，配对码 `1234`），系统会自动分配一个传出 COM 口。
+  1. 在 Windows 系统蓝牙设置中配对你的电流表（不同型号蓝牙名称不同，常见配对码 `1234`），系统会自动分配一个传出 COM 口。
   2. 确保已安装 Python 3.10+（无需 `pip install` 任何第三方包）。
   3. 双击 `pc-web-monitor/start.bat`（或运行 `python pc-web-monitor/server.py`）。
   4. 浏览器打开 `http://127.0.0.1:18960`。
@@ -48,7 +49,7 @@ CSV 日志默认输出到 `logs/`，仅在点击页面「自动日志」开关�
 ### 2. Android 竖屏监控 App
 
 1. 直接安装 `releases/Juwei_Monitor_v2.2.0.apk`（Android 7.0+，API 24+，目标 API 35）。
-2. 在手机系统蓝牙设置中先配对 `UC96_SPP`（配对码 `1234`），打开 App 点击顶部设备条选择 `SPP` 连接（也支持 `BLE` 和 `USB OTG HID`）。
+2. 在手机系统蓝牙设置中先配对你的电流表（常见配对码 `1234`），打开 App 点击顶部设备条选择「蓝牙连接 / SPP」连接（也支持 `BLE` 和 `USB OTG HID`）。
 3. 需要保存测量数据时，在顶部工具条或「记录」页点击「**自动日志: 关 → 开**」（或点「**手动录制**」），并按需选择 `1s / 2s / 5s` 记录间隔与「满电停录」。
 4. 录制文件可在系统文件管理器 **`下载/JuweiMeter/`** 中直接查看，或在 App 内一键分享导出。
 
@@ -67,9 +68,25 @@ gradle assembleRelease
 - 协议逆向、字节偏移、校验和与二次修改方法：[docs/PROTOCOL.md](docs/PROTOCOL.md)
 - 主流专业电表日志机制与参数对照：[docs/LOGGING_REFERENCE.md](docs/LOGGING_REFERENCE.md)
 
-## 关于 `reference-official/` 官方参考包
+## 官方下载链接与 `reference-official/` 参考包
 
-根据开源研究与归档需要，本仓库在 `reference-official/` 中附带了实测时使用的官方配套原版软件与说明书（APK、Windows EXE、T9P PC 安装包、联机说明 PDF/TXT），仅用于协议对照与兼容性参考，原软件版权归炬为 / ATorch 官方所有。如需最新官方版本，请访问 ATorch 官方站点或官方说明文档链接。
+根据开源研究与归档需要，本仓库在 `reference-official/` 中附带了实测时使用的官方配套原版软件与说明书（仅用于协议对照与兼容性参考，原软件版权归炬为 / ATorch 官方所有）。
+
+### 官方渠道链接
+- **官方中文站（重庆欢琪科技 / ATorch）**：http://www.atorch.cn/ （进入「说明书/软件」栏目查找对应型号资料包，如 `T9P手机和电脑软件以及说明书下载`）
+- **官方英文站软件下载页**：http://en.atorch.cn/Download.aspx?ClassID=4
+- **官方详细飞书说明书 / 固件 / 视频**（源自官方资料包内说明文件）：https://s4p03c7n5e.feishu.cn/wiki/DuP7wYTeFiSLgLk4a24cTdxcnod
+- **手机端官方 App**：iOS 在 App Store 搜索 `E_test`；Android 可使用下方归档 APK 或在 Google Play 搜索 `E-test`
+
+### 仓库内已归档的官方文件
+| 文件 | 说明 |
+| --- | --- |
+| [`reference-official/T9P_PC_Application_V1.1.0.rar`](reference-official/T9P_PC_Application_V1.1.0.rar) | 官方 HID 接口 PC 上位机安装包（含 `DcTester.exe`） |
+| [`reference-official/蓝牙SPP协议串口电脑版电能表测试程序.exe`](reference-official/蓝牙SPP协议串口电脑版电能表测试程序.exe) | 官方蓝牙 SPP 串口 PC 端测试程序 |
+| [`reference-official/Android phone Bluetooth APP.apk`](reference-official/Android%20phone%20Bluetooth%20APP.apk) | 官方 Android 蓝牙联机 App（`E_test`） |
+| [`reference-official/电脑端蓝牙联机方式.pdf`](reference-official/电脑端蓝牙联机方式.pdf) | 官方电脑端蓝牙联机步骤 PDF |
+| [`reference-official/联机软件对应说明 - 必看！！！.txt`](reference-official/联机软件对应说明%20-%20必看！！！.txt) | 官方各平台软件对应说明 |
+| [`reference-official/更详细说明书复制里面链接到浏览器打开.txt`](reference-official/更详细说明书复制里面链接到浏览器打开.txt) | 官方飞书文档地址 |
 
 ## 许可证
 
